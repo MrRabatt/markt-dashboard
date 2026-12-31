@@ -14,7 +14,7 @@ const V_START = {             // Vorauswahl je Unterrubrik, sonst die ersten vie
 };
 const V_NAMEN = {indizes:"Aktienindizes", rohstoffe:"Rohstoffe", lebensmittel:"Lebensmittel", waehrungen:"Währungen", krypto:"Krypto"};
 const V_DIVIDENDE = ["^GDAXI","^MDAXI","^SDAXI","^TECDAX","^BVSP","OBX.OL","^NZ50"];     // Indizes, die Dividenden einrechnen
-const V = {r:365, von:null, euro:false, wahl:{}, offen:false, nur:null, chart:null, alle:false, umfang:"", ganz:false, gross:false};
+const V = {r:365, von:null, euro:false, wahl:{}, offen:false, nur:null, chart:null, alle:false, umfang:"", ganz:false};
 try { const x = JSON.parse(localStorage.getItem(V_SPEICHER)) || {}; V.wahl = x.wahl || {}; if (V.wahl[""]){ V.wahl["alle-laender"] = V.wahl[""]; delete V.wahl[""]; } V.euro = !!x.euro; V.alle = !!x.alle; V.umfang = x.umfang || ""; } catch (e) { /* ohne Speicher gilt die Vorauswahl */ }
 const vMerken = () => { try { localStorage.setItem(V_SPEICHER, JSON.stringify({wahl:V.wahl, euro:V.euro, alle:V.alle, umfang:V.umfang})); } catch (e) { /* egal */ } };
 const vEl = id => document.getElementById(id);
@@ -340,17 +340,6 @@ function vDiagramm(cv, e, alle){
   });
 }
 
-// Vollbild: derselbe Kasten mit allen Schaltern, nur gross
-function vGross(an){
-  const box = vEl("vbox"), b = vEl("vgross"); V.gross = an;
-  box.classList.toggle("gross", an); document.body.style.overflow = an ? "hidden" : "";
-  if (an){ box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true"); } else { box.removeAttribute("role"); box.removeAttribute("aria-modal"); }
-  b.innerHTML = an ? "✕ Schließen" : symHtml("i:maximize-2") + "Vergrößern";
-  if (!box.hidden) vZeichnen();
-  box.scrollTop = 0; b.focus({preventScroll:true});
-}
-vEl("vgross").innerHTML = symHtml("i:maximize-2") + "Vergrößern";
-vEl("vgross").addEventListener("click", () => vGross(!V.gross));
 vEl("vplus").addEventListener("click", () => { V.offen = !V.offen; vAuswahl(); });
 vEl("vsuche").addEventListener("input", () => { vEl("vliste").scrollTop = 0; vAuswahl(); });
 vEl("vleer").addEventListener("click", () => { V.wahl[vPlatz()] = []; V.offen = true; vMerken(); vZeichnen(); });
