@@ -169,7 +169,7 @@ function render(){
   cards.splice(0).forEach(c => c.destroy());
   const panel = document.getElementById("panel");
   panel.innerHTML = "";
-  buildSub(); hideBack(); vergleich();
+  buildSub(); hideBack(); vergleich(); karte();
   document.getElementById("overbox").hidden = S.view === "table";
   document.querySelectorAll("nav [data-tab]").forEach(b =>
     b.setAttribute("aria-selected", b.dataset.tab === S.tab));
@@ -281,10 +281,12 @@ function overview(){
   document.getElementById("oversub").innerHTML = (istLeit() ? "Die wichtigsten Indizes im Vergleich." : rubrik() ? esc(ansicht()) + " im Vergleich." : TABS[S.tab].title.replace(/\.?$/, ".")) +
     ' <span class="tip">Klick auf einen Balken springt zum Diagramm.</span>';
   // eigene Ereignisse, weil Chart.js Klicks auf die Namen links nicht meldet
+  // im Vollbild fuellen die Zeilen die Hoehe aus
+  const zeile = gross === "overbox" ? Math.max(22, Math.min(46, Math.floor((innerHeight - 170)/s.length))) : 22, fs = zeile > 32 ? 14 : 12;
   const cv = document.getElementById("overview"), row = e => rowAt(Chart.getChart(cv), {y:e.offsetY});
   cv.onmousemove = e => { cv.style.cursor = row(e) == null ? "" : "pointer"; };
-  cv.onclick = e => { const n = row(e); if (n != null) jump(s[n].sym); };
-  document.getElementById("overch").style.height = (s.length*22 + 58) + "px";
+  cv.onclick = e => { const n = row(e); if (n == null) return; if (gross) vollbild(null); jump(s[n].sym); };
+  document.getElementById("overch").style.height = (s.length*zeile + 58) + "px";
   const symB = Math.max(0, ...s.map(i => symBreite(symKurs(i)))) + 6;      // Spalte mit Flaggen zwischen Name und Balken
   const breit = cv.parentNode.clientWidth >= 820, name = breit ? mitInfo : mitLand;
   // Grenzen dicht an den Werten, Abstand der Marken nach dem verfuegbaren Platz
@@ -308,7 +310,7 @@ function overview(){
     }}],
     data:{labels:s.map(name), datasets:[{data:s.map(i=>i.pct),
       backgroundColor:s.map(i=>i.pct>=0?"#0ca30c":"#d03b3b"),
-      borderRadius:4, borderSkipped:false, barThickness:14}]},
+      borderRadius:4, borderSkipped:false, barThickness:Math.round(zeile*.64)}]},
     options:{indexAxis:"y", responsive:true, maintainAspectRatio:false, animation:false,
       layout:{padding:{right:64, top:20}},
       plugins:{legend:{display:false}, tooltip:{displayColors:false, backgroundColor:css("--ink"),
@@ -318,13 +320,36 @@ function overview(){
                  ticks:{color:css("--muted"), font:{size:11}, autoSkip:false, maxRotation:0, callback(v,i,t){ return nf(v, t.length > 1 && Math.abs(t[1].value-t[0].value) < .1 ? 2 : 1)+" %"; }}},
               y:{grid:{display:false}, border:{display:false},
                  afterFit(a){                  // schmale Bildschirme schneiden lange Namen sonst ab
-                   a.ctx.save(); a.ctx.font = "12px " + Chart.defaults.font.family;
+                   a.ctx.save(); a.ctx.font = fs + "px " + Chart.defaults.font.family;
                    a.width = Math.max(a.width, Math.max(...s.map(i => a.ctx.measureText(name(i)).width)) + 12 + symB);
                    a.ctx.restore();
                  },
-                 ticks:{color:css("--ink2"), font:{size:12}, autoSkip:false, padding:3 + symB}}}}
+                 ticks:{color:css("--ink2"), font:{size:fs}, autoSkip:false, padding:3 + symB}}}}
   }));
 }
+
+// ---- Vollbild: derselbe Kasten mit allen Schaltern, nur gross ----
+let gross = null;
+const GROSS = {vbox:() => vZeichnen(), kbox:() => karteZeichnen(), overbox:() => {
+  const alt = Chart.getChart(document.getElementById("overview")); if (alt){ cards = cards.filter(c => c !== alt); alt.destroy(); }
+  if (shown().length) overview();
+}};
+function vollbild(id){
+  const alt = gross; gross = id;
+  document.body.style.overflow = id ? "hidden" : "";
+  [alt, id].filter(Boolean).forEach(k => {
+    const box = document.getElementById(k), an = k === id, b = box.querySelector("[data-gross]");
+    box.classList.toggle("gross", an);
+    if (an){ box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true"); } else { box.removeAttribute("role"); box.removeAttribute("aria-modal"); }
+    b.innerHTML = an ? "✕ Schließen" : symHtml("i:maximize-2") + "Vergrößern";
+    if (!box.hidden) GROSS[k]();
+    box.scrollTop = 0; b.focus({preventScroll:true});
+  });
+}
+document.querySelectorAll("[data-gross]").forEach(b => {
+  b.innerHTML = symHtml("i:maximize-2") + "Vergrößern";
+  b.addEventListener("click", () => vollbild(gross ? null : b.dataset.gross));
+});
 
 // ---- Sprung aus der Uebersicht zum Diagramm und zurueck ----
 function rowAt(ch, e){                    // Zeile unter dem Zeiger, auch auf dem Namen links
@@ -469,7 +494,7 @@ function closeDetail(){
   veil.hidden = true; document.body.style.overflow = "";
 }
 veil.addEventListener("click", e => { if (e.target === veil) closeDetail(); });
-document.addEventListener("keydown", e => { if (e.key !== "Escape") return; closeMenu(); if (veil.hidden && V.gross) return vGross(false); if (!veil.hidden) closeDetail(); });
+document.addEventListener("keydown", e => { if (e.key !== "Escape") return; closeMenu(); if (veil.hidden && gross) return vollbild(null); if (!veil.hidden) closeDetail(); });
 
 const tgl = document.getElementById("tgl");
 tgl.addEventListener("click", () => {
@@ -483,7 +508,7 @@ document.querySelectorAll("nav [data-tab]").forEach(b =>
   b.addEventListener("click", () => openTab(b.dataset.tab)));
 window.addEventListener("hashchange", () => {
   if (!veil.hidden) closeDetail();
-  if (V.gross) vGross(false);
+  if (gross) vollbild(null);
   closeMenu();
   S.tab = tabFromHash(); S.sub = subFromHash(); buildSeg(); render(); stamp(); scrollTo(0, 0);
 });
