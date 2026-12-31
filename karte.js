@@ -53,16 +53,23 @@ const K_INDEX = {US:"^GSPC",CA:"^GSPTSE",DE:"^GDAXI",FR:"^FCHI",GB:"^FTSE",CH:"^
   JP:"^N225",KR:"^KS11",IN:"^BSESN",AU:"^AXJO",CN:"000001.SS",TW:"^TWII",ID:"^JKSE",MY:"^KLSE",TH:"THD",PH:"EPHE",VN:"VNM",NZ:"^NZ50",SG:"^STI",HK:"^HSI",ZA:"^J200.JO",IL:"^TA125.TA",SA:"KSA",BR:"^BVSP",MX:"^MXX",CL:"ECH",PE:"EPU",CO:"ICOLCAP.CL",AR:"ARGT"};
 const K_NAME = {US:"USA",CA:"Kanada",DE:"Deutschland",FR:"Frankreich",GB:"Großbritannien",CH:"Schweiz",AT:"Österreich",IT:"Italien",ES:"Spanien",SE:"Schweden",GR:"Griechenland",PL:"Polen",BG:"Bulgarien",TR:"Türkei",NL:"Niederlande",BE:"Belgien",PT:"Portugal",DK:"Dänemark",FI:"Finnland",NO:"Norwegen",IE:"Irland",
   JP:"Japan",KR:"Südkorea",IN:"Indien",AU:"Australien",CN:"China",TW:"Taiwan",ID:"Indonesien",MY:"Malaysia",TH:"Thailand",PH:"Philippinen",VN:"Vietnam",NZ:"Neuseeland",SG:"Singapur",HK:"Hongkong",ZA:"Südafrika",IL:"Israel",SA:"Saudi-Arabien",BR:"Brasilien",MX:"Mexiko",CL:"Chile",PE:"Peru",CO:"Kolumbien",AR:"Argentinien"};
-// Zeitraum: [Schalter, Beschreibung, Farbgrenzen in Prozent]. Feste Grenzen, damit Tage vergleichbar bleiben
-const K_ZEIT = {tag:["Tag", "am letzten Handelstag", [.2,1,2]], m1:["1M", "im letzten Monat", [1,4,8]], ytd:["YTD", "seit Jahresbeginn", [2,10,25]], j1:["1J", "in den letzten 12 Monaten", [2,10,25]]};
-const K = {zeit:"tag", zone:"Welt", land:null, werte:{}};
+// Zeitraum: [Schalter, Beschreibung, Farbgrenzen in Prozent, abweichende Grenzen fuer Verluste]. Feste Grenzen, damit Tage vergleichbar bleiben
+const K_ZEIT = {tag:["Tag", "am letzten Handelstag", [.2,1,2]], 30:["1M", "im letzten Monat", [1,4,8]], 90:["3M", "in den letzten 3 Monaten", [2,6,12]], 182:["6M", "in den letzten 6 Monaten", [2,8,16]],
+  ytd:["YTD", "seit Jahresbeginn", [2,10,25]], 365:["1J", "in den letzten 12 Monaten", [2,10,25]], 730:["2J", "in den letzten 2 Jahren", [5,20,40], [5,15,30]], 1826:["5J", "in den letzten 5 Jahren", [10,40,80], [10,30,45]],
+  3652:["10J", "in den letzten 10 Jahren", [20,80,160], [15,45,60]], 99999:["Max", "im Durchschnitt pro Jahr, seit Beginn der Kurse", [1,4,8]]};
+const K_FOLGE = ["tag","30","90","182","ytd","365","730","1826","3652","99999"];
+const K = {zeit:"tag", zone:"Welt", land:null, euro:false, werte:{}, info:{}};
 const kIndex = c => DATA.indices.find(i => i.sym === K_INDEX[c]);
 function kWert(ix){
-  if (K.zeit === "tag") return ix.pct;
-  if (K.zeit === "ytd") return ix.ytd;
-  return vRechnen([ix], K.zeit === "m1" ? 30 : 365, null, false).reihen[0].pct;
+  if (K.zeit === "tag") return {w:ix.pct};
+  const tage = K.zeit === "ytd" ? "ytd" : +K.zeit, e = vRechnen([ix], tage, null, K.euro), r = e.reihen[0];
+  // ein halber Zeitraum waere nicht vergleichbar: solche Laender bleiben grau
+  const soll = tage === "ytd" ? Date.UTC(new Date(e.ende*86400000).getUTCFullYear() - 1, 11, 31)/86400000 : e.ende - tage;
+  if (tage !== 99999) return e.start > soll + 14 ? {w:null, ab:e.start} : {w:r.pct, ab:e.start, jahr:tage > 400 ? r.jahr : null};
+  return {w:r.jahr, ab:e.start, ganz:r.pct};           // Beginn je Land verschieden, deshalb der Schnitt pro Jahr
 }
-const kStufe = v => { const g = K_ZEIT[K.zeit][2], n = g.filter(x => Math.abs(v) >= x).length; return v < 0 ? -n : n; };
+const kGrenzen = minus => minus && K_ZEIT[K.zeit][3] || K_ZEIT[K.zeit][2];
+const kStufe = v => { const g = kGrenzen(v < 0), n = g.filter(x => Math.abs(v) >= x).length; return v < 0 ? -n : n; };
 const kKlasse = v => v == null || !isFinite(v) ? "kleer" : "k" + (kStufe(v) < 0 ? "m" : "p") + Math.abs(kStufe(v));
 
 function karte(){                            // sichtbar bei Leitindizes und allen Laendern
@@ -73,20 +80,21 @@ function karte(){                            // sichtbar bei Leitindizes und all
 function karteZeichnen(){
   const z = document.getElementById("kzeit"), o = document.getElementById("kzone"), svg = document.getElementById("ksvg"), knopf = (t, an, fn) => {
     const b = document.createElement("button"); b.type = "button"; b.textContent = t; b.className = an ? "on" : ""; b.setAttribute("aria-pressed", an); b.onclick = fn; return b; };
-  z.replaceChildren(...Object.entries(K_ZEIT).map(([k, x]) => knopf(x[0], k === K.zeit, () => { K.zeit = k; karteZeichnen(); })));
+  z.replaceChildren(...K_FOLGE.map(k => knopf(K_ZEIT[k][0], k === K.zeit, () => { K.zeit = k; karteZeichnen(); })));
   o.replaceChildren(...Object.keys(K_ZONE).map(k => knopf(k, k === K.zone, () => { K.zone = k; karteZeichnen(); })));
-  document.getElementById("ksub").textContent = `Entwicklung des wichtigsten Index je Land ${K_ZEIT[K.zeit][1]}, in Landeswährung. Tippe auf ein Land.`;
-  K.werte = {};
-  for (const c in K_INDEX){ const ix = kIndex(c); if (ix) K.werte[c] = kWert(ix); }
+  document.getElementById("ksub").textContent = `Entwicklung des wichtigsten Index je Land ${K_ZEIT[K.zeit][1]}, ${K.euro && K.zeit !== "tag" ? "in Euro umgerechnet" : "in Landeswährung"}. Tippe auf ein Land.`;
+  const eu = document.getElementById("keuro"); eu.hidden = K.zeit === "tag"; eu.setAttribute("aria-pressed", K.euro);
+  K.werte = {}; K.info = {};
+  for (const c in K_INDEX){ const ix = kIndex(c); if (ix){ K.info[c] = kWert(ix); K.werte[c] = K.info[c].w; } }
   const v = K_ZONE[K.zone], r = svg.getBoundingClientRect(), s = Math.min(r.width/v[2], r.height/v[3]) || 1;       // Bildpunkte je Karteneinheit
   svg.setAttribute("viewBox", v.join(" "));
   const l = c => `data-c="${c}" class="kland ${kKlasse(K.werte[c])}"`;
   svg.innerHTML = `<path class="krest" d="${K_REST}"/>` + Object.entries(K_LAND).map(([c, d]) => `<path ${l(c)} d="${d}"/>`).join("") +
     Object.entries(K_PUNKT).map(([c, p]) => `<circle ${l(c)} cx="${p[0]}" cy="${p[1]}" r="${5/s}"/>`).join("") +
     Object.entries(K_MITTE).filter(([c, m]) => K.werte[c] != null && m[2]*s > 46).map(([c, m]) => `<text class="kzahl ${kKlasse(K.werte[c])}" x="${m[0]}" y="${m[1]}" font-size="${11.5/s}">${sgn1(K.werte[c])}</text>`).join("") + '<path id="krand" d=""/>';
-  svg.setAttribute("aria-label", "Weltkarte. " + Object.entries(K.werte).sort((a, b) => b[1] - a[1]).map(([c, w]) => `${K_NAME[c]} ${sgn1(w)} %`).join(", "));
-  const g = K_ZEIT[K.zeit][2], t = [`unter −${nf1(g[2])}`, `−${nf1(g[2])} bis −${nf1(g[1])}`, `−${nf1(g[1])} bis −${nf1(g[0])}`, "kaum verändert", `${nf1(g[0])} bis ${nf1(g[1])}`, `${nf1(g[1])} bis ${nf1(g[2])}`, `über ${nf1(g[2])}`];
-  document.getElementById("kleg").innerHTML = ["km3","km2","km1","kp0","kp1","kp2","kp3"].map((k, i) => `<span><i class="${k}"></i>${t[i]}${i === 3 ? "" : " %"}</span>`).join("") + '<span><i class="kleer"></i>keine Daten</span>';
+  svg.setAttribute("aria-label", "Weltkarte. " + Object.entries(K.werte).filter(x => x[1] != null).sort((a, b) => b[1] - a[1]).map(([c, w]) => `${K_NAME[c]} ${sgn1(w)} %`).join(", "));
+  const g = kGrenzen(false), m = kGrenzen(true), t = [`unter −${nf1(m[2])}`, `−${nf1(m[2])} bis −${nf1(m[1])}`, `−${nf1(m[1])} bis −${nf1(m[0])}`, "kaum verändert", `${nf1(g[0])} bis ${nf1(g[1])}`, `${nf1(g[1])} bis ${nf1(g[2])}`, `über ${nf1(g[2])}`];
+  document.getElementById("kleg").innerHTML = ["km3","km2","km1","kp0","kp1","kp2","kp3"].map((k, i) => `<span><i class="${k}"></i>${t[i]}${i === 3 ? "" : " %"}</span>`).join("") + `<span><i class="kleer"></i>${["tag","30","90"].includes(K.zeit) ? "keine Daten" : "keine oder zu kurze Daten"}</span>`;
   kZeigen(K.land);
 }
 const nf1 = v => v.toLocaleString("de-DE"), sgn1 = v => (v > 0 ? "+" : "") + nf(v, Math.abs(v) >= 100 ? 0 : 1);
@@ -95,10 +103,11 @@ function kZeigen(c){
   const f = document.getElementById("kinfo"), rand = document.getElementById("krand"), ix = c && kIndex(c);
   if (rand) rand.setAttribute("d", c && K_LAND[c] || "");
   if (!ix){ f.textContent = "Noch kein Land gewählt."; return; }
-  const w = K.werte[c], cls = w > 0 ? "up" : w < 0 ? "down" : "flat";
-  f.innerHTML = `<span>${symHtml("f:" + c)}<b>${K_NAME[c]}</b> · ${esc(mitInfo(ix))}</span> <b class="${cls}">${w == null ? "–" : sgn(w) + " %"}</b> <span class="ytd">Stand ${dstr(ix.date)}</span> <button class="ghost" type="button" id="kauf">Diagramm öffnen</button>`;
+  const w = K.werte[c], x = K.info[c] || {}, cls = w > 0 ? "up" : w < 0 ? "down" : "flat";
+  f.innerHTML = `<span>${symHtml("f:" + c)}<b>${K_NAME[c]}</b> · ${esc(mitInfo(ix))}</span> ${w == null ? `<span class="ytd">${x.ab ? "Kurse erst ab " + dstr(x.ab) : "keine Daten"}</span>` : `<b class="${cls}">${sgn(w)} %${x.ganz != null ? " pro Jahr" : ""}</b> <span class="ytd">${x.ganz != null ? `insgesamt ${vSgn(x.ganz)} seit ${dstr(x.ab)}` : x.jahr != null ? `${vSgn(x.jahr)} pro Jahr, seit ${dstr(x.ab)}` : x.ab ? "seit " + dstr(x.ab) : "Stand " + dstr(ix.date)}</span>`} <button class="ghost" type="button" id="kauf">Diagramm öffnen</button>`;
   document.getElementById("kauf").onclick = () => openDetail(ix);
 }
+document.getElementById("keuro").addEventListener("click", () => { K.euro = !K.euro; karteZeichnen(); });
 (() => {
   const svg = document.getElementById("ksvg"), land = e => { const x = e.target.closest("[data-c]"); return x && x.dataset.c; };
   svg.addEventListener("pointermove", e => { if (e.pointerType !== "mouse") return; const c = land(e); if (c && c !== K.land){ K.land = c; kZeigen(c); } });
