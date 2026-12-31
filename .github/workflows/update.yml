@@ -1,0 +1,138 @@
+name: Kurse aktualisieren
+ 
+on:
+  schedule:
+    # aktuelle Kurse, Mo-Fr alle 30 Minuten (UTC)
+    - cron: "7,37 0-22 * * 1-5"
+    # am Wochenende alle drei Stunden, fuer die Kryptowaehrungen
+    - cron: "22 */3 * * 0,6"
+    # ganze Historie, Mo-Fr nach US-Schluss
+    - cron: "17 23 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      umfang:
+        description: "all = alles, quotes = nur aktuelle Kurse (schneller)"
+        type: choice
+        options: [all, quotes]
+        default: all
+      verlauf:
+        description: "leeren = alte Staende und Protokolle endgueltig loeschen (nur mit Passwortschutz)"
+        type: choice
+        options: [behalten, leeren]
+        default: behalten
+  push:
+    branches: [main]
+ 
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+  actions: write              # nur zum Loeschen alter Protokolle
+ 
+concurrency:
+  group: dashboard
+  cancel-in-progress: false
+ 
+jobs:
+  aktualisieren:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main            # immer der neueste Stand, auch wenn zwei Laeufe kurz nacheinander starten
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+ 
+      - name: Dateien in ihre Ordner sortieren
+        run: |
+          sortiere() {
+            mkdir -p "$1"
+            for f in "${@:2}"; do
+              if [ -f "$f" ]; then git mv -f "$f" "$1/$f"; fi
+            done
+          }
+          sortiere assets  app.js style.css chart.umd.js icon-180.png icon-512.png
+          sortiere config  instruments.json
+          sortiere data    history.json quotes.json
+          sortiere scripts fetch_data.py
+ 
+      - name: Daten entschluesseln
+        env:
+          SEITEN_PASSWORT: ${{ secrets.SEITEN_PASSWORT }}
+        run: python tresor.py auf
+ 
+      - name: Kurse holen
+        id: kurse
+        continue-on-error: true
+        env:
+          MODE: ${{ inputs.umfang || (github.event_name == 'schedule' && github.event.schedule != '17 23 * * 1-5') && 'quotes' || 'all' }}
+          EIA_KEY: ${{ secrets.EIA_KEY }}      # freiwillig, fuer neue Werte zur Oelfoerderung
+        run: |
+          if [ ! -s data/history.json ]; then MODE=all; fi
+          # Das Protokoll ist oeffentlich: nur Ausfaelle zeigen, keine Kurse
+          STATUS=0
+          python scripts/fetch_data.py "$MODE" > "$RUNNER_TEMP/lauf.txt" 2>&1 || STATUS=$?
+          grep -E "^(FEHLER|ERSATZ|Fehlend)" "$RUNNER_TEMP/lauf.txt" || true
+          grep -A 40 "^Traceback" "$RUNNER_TEMP/lauf.txt" || true
+          exit $STATUS
+ 
+      - name: Daten verschluesseln
+        env:
+          SEITEN_PASSWORT: ${{ secrets.SEITEN_PASSWORT }}
+        run: python tresor.py zu
+ 
+      - name: Daten speichern
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A data
+          if ! git diff --staged --quiet; then
+            git commit -m "Kurse $(date -u '+%Y-%m-%d %H:%M') UTC"
+            git pull --rebase -X theirs      # bei Ueberschneidung gelten die frisch geholten Kurse
+            git push
+          fi
+ 
+      - name: Alten Verlauf loeschen
+        if: inputs.verlauf == 'leeren'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ ! -f data/schluessel.json ] || ls data/history.json data/quotes.json data/macro.json 2>/dev/null; then
+            echo "::error::Der Passwortschutz ist noch nicht aktiv. Es wurde nichts geloescht."; exit 1
+          fi
+          ALT=$(git rev-parse HEAD)
+          NEU=$(git commit-tree "HEAD^{tree}" -m "Neuanfang ohne alten Verlauf")
+          # nur, wenn in der Zwischenzeit nichts hochgeladen wurde
+          ERSETZEN() { git push --force-with-lease="main:$ALT" origin "$NEU:refs/heads/main"; }
+          if ! ERSETZEN; then
+            # GitHub verlangt teils, dass die Workflow-Datei schon auf einem anderen Zweig liegt: kurz einen anlegen
+            R=0
+            gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref=refs/heads/uebergang -f sha="$ALT" > /dev/null
+            ERSETZEN || R=1
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/uebergang"
+            if [ $R != 0 ]; then echo "::error::Der alte Verlauf liess sich nicht loeschen. Die Seite laeuft unveraendert weiter."; exit 1; fi
+          fi
+          gh run list --limit 1000 --json databaseId --jq '.[].databaseId' | while read -r ID; do
+            if [ "$ID" != "$GITHUB_RUN_ID" ]; then gh run delete "$ID" || true; fi
+          done
+ 
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: .
+      - id: deployment
+        uses: actions/deploy-pages@v5
+ 
+      - name: Fehlende Kurse melden
+        if: steps.kurse.outcome == 'failure'
+        run: |
+          echo "::error::Nicht alle Kurse waren abrufbar, siehe Schritt 'Kurse holen'."
+          exit 1
+ 

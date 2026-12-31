@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.github.com https://production.dataviz.cnn.io; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Markt-Dashboard</title>
+<meta name="apple-mobile-web-app-title" content="Märkte">
+<meta name="theme-color" content="#f9f9f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0d0d0d" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="assets/icon-180.png">
+<link rel="icon" href="assets/icon-180.png">
+<link rel="stylesheet" href="assets/style.css?v=14">
+</head>
+<body class="zu">
+<div class="sperre" id="sperre" hidden>
+  <form class="tform" id="tform" autocomplete="on">
+    <h1>Markt-Dashboard</h1>
+    <p>Diese Seite ist privat. Bitte gib das Passwort ein.</p>
+    <input class="versteckt" type="text" name="username" autocomplete="username" value="markt-dashboard" tabindex="-1" aria-hidden="true" readonly>
+    <label for="tpw">Passwort</label>
+    <input id="tpw" type="password" name="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" required>
+    <label class="tmerken"><input id="tmerken" type="checkbox" checked> Auf diesem Gerät angemeldet bleiben</label>
+    <button id="tknopf" type="submit">Öffnen</button>
+  </form>
+  <p class="lauf fehler" id="tfehler" role="alert" hidden></p>
+</div>
+<header>
+  <div class="wrap">
+    <div class="bar">
+      <div>
+        <h1>Markt-Dashboard</h1>
+        <p class="stand" id="stand"></p>
+        <p class="lauf" id="lauf" role="status" hidden></p>
+      </div>
+      <div class="ctl">
+        <div class="seg" id="seg" role="group" aria-label="Zeitraum"></div>
+        <button id="refresh" class="ghost">Aktualisieren</button>
+        <button id="tgl" class="ghost" aria-pressed="false">Tabelle</button>
+      </div>
+    </div>
+    <nav role="tablist">
+      <button role="tab" aria-selected="true" data-tab="indizes">Aktienindizes</button>
+      <button role="tab" aria-selected="false" data-tab="rohstoffe">Rohstoffe</button>
+      <button role="tab" aria-selected="false" data-tab="lebensmittel">Lebensmittel</button>
+      <button role="tab" aria-selected="false" data-tab="waehrungen">Währungen</button>
+      <button role="tab" aria-selected="false" data-tab="krypto">Krypto</button>
+      <button role="tab" aria-selected="false" data-tab="indikatoren">Marktindikatoren</button>
+      <button role="tab" aria-selected="false" data-tab="wirtschaft">Wirtschaft</button>
+      <button role="tab" aria-selected="false" data-tab="handel">Handel &amp; Löhne</button>
+      <button role="tab" aria-selected="false" data-tab="demografie">Demografie</button>
+    </nav>
+    <div class="sub-nav" id="sub" role="group" aria-label="Unterrubriken" hidden></div>
+  </div>
+</header>
+
+<main class="wrap">
+    <div class="over" id="overbox">
+    <h2>Tagesveränderung</h2>
+    <p class="sub" id="oversub"></p>
+    <div class="overch" id="overch"><canvas id="overview"></canvas></div>
+  </div>
+  <section class="over" id="vbox" aria-labelledby="vtitel" hidden>
+    <div class="vtop"><h2 id="vtitel">Wertentwicklung im Vergleich</h2><button class="ghost" id="vgross" type="button">Vergrößern</button></div>
+    <p class="sub" id="vsub"></p>
+    <div class="vctl">
+      <div class="seg" id="vart" role="group" aria-label="Umfang des Vergleichs"><button type="button" data-alle="">Auswahl bis 8</button><button type="button" data-alle="1">Alle Kurse</button></div>
+      <div class="seg" id="vumfang" role="group" aria-label="Welche Kurse"></div>
+    </div>
+    <div class="vctl">
+      <div class="seg" id="vseg" role="group" aria-label="Zeitraum des Vergleichs"></div>
+      <label class="vdat">Start <input type="date" id="vvon" min="1997-02-01"></label>
+      <button class="ghost" id="veuro" type="button" aria-pressed="false">In Euro</button>
+      <button class="ghost" id="vplus" type="button" aria-expanded="false" aria-controls="vwahl">Kurse auswählen</button>
+    </div>
+    <div class="vwahl" id="vwahl" hidden>
+      <div class="vkopf"><input type="search" id="vsuche" placeholder="Suchen, z. B. Banken" aria-label="Kurs suchen" autocomplete="off">
+        <span id="vvoll" role="status"></span><button class="link" id="vleer" type="button">Alle abwählen</button></div>
+      <div class="vliste" id="vliste"></div>
+    </div>
+    <div class="vchips" id="vchips"></div>
+    <div class="vplatz" id="vplatz"><canvas id="vcanvas"></canvas></div>
+    <div class="scroll" id="vtab" hidden></div>
+    <div class="vrang" id="vrang" hidden></div>
+    <p class="hint" id="vnotiz"></p>
+    <details class="hint" id="vfehlt" hidden><summary></summary><p></p></details>
+  </section>
+  <div id="panel"></div>
+</main>
+
+<footer class="wrap">
+  <p id="foot">Tippe auf ein Diagramm für Erläuterung und offizielle Quelle. Kurse: Yahoo Finance, Währungen auch von Zentralbanken, Shiba Inu von Kraken. Bis 2 Jahre Tagesschlusskurse, bis 10 Jahre Wochenwerte, darüber
+  Monatswerte. Werte in Landeswährung, nicht währungsbereinigt.
+  Rohstoffe sind überwiegend Terminkontrakte: Beim Wechsel des Liefermonats kann der Chart springen. Tether bildet nur den US-Dollar nach. Kurse können verzögert sein. Keine Anlageberatung.</p>
+  <p>Private Seite ohne kommerziellen Zweck. Die Rechte an den Daten liegen bei den Anbietern, die in jeder Detailansicht verlinkt sind.
+  Unter der Lizenz <a href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener">CC BY 4.0</a> stehen Daten von Weltbank, OECD, The Economist, Our World in Data sowie Bundesnetzagentur (SMARD).
+  Schiffszahlen: Internationaler Währungsfonds (PortWatch). Teils umgerechnet oder zusammengefasst.</p>
+  <p><button class="link" id="einrichten" type="button">Frische Kurse per Knopf einrichten</button></p>
+  <p id="abmeldezeile" hidden><button class="link" id="abmelden" type="button">Auf diesem Gerät abmelden</button></p>
+</footer>
+
+<div class="menu" id="menu" aria-hidden="true" hidden></div>
+<button class="back" id="back" hidden>↑ Zurück zur Übersicht</button>
+
+<div class="veil" id="veil" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="mtitle" id="modal"></div>
+</div>
+
+<script src="assets/chart.umd.js"></script>
+<script src="symbole.js?v=14"></script>
+<script src="erklaerung.js?v=14"></script>
+<script src="themen.js?v=14"></script>
+<script src="laender.js?v=14"></script>
+<script src="makro.js?v=14"></script>
+<script src="handel.js?v=14"></script>
+<script src="demografie.js?v=14"></script>
+<script src="wirtschaft.js?v=14"></script>
+<script src="vergleich.js?v=14"></script>
+<script src="aktualisieren.js?v=14"></script>
+<script src="tresor.js?v=14"></script>
+<script src="assets/app.js?v=14"></script>
+</body>
+</html>
