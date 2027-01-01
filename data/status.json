@@ -1,18 +1,18 @@
 {
  "kurse": {
-  "stand": 1798768481,
+  "stand": 1798775485,
   "anzahl": 190,
   "fehlt": []
  },
  "historie": {
-  "stand": 1798746971,
+  "stand": 1798775722,
   "anzahl": 198
  },
  "statistik": {
-  "stand": 1798747056,
+  "stand": 1798775786,
   "anzahl": 451,
   "fehler": {
-   "ifo.de": "RuntimeError: keine ifo-Datei: dezember: 200 text/html; charset=utf-8; november: 200 text/html; charset=utf-8; oktober: 200 text/html; charset=utf-8"
+   "ifo.de": "RuntimeError: keine ifo-Datei: januar: 200 text/html; charset=utf-8; dezember: 200 text/html; charset=utf-8; november: 200 text/html; charset=utf-8"
   }
  }
 }
